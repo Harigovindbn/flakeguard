@@ -1,0 +1,62 @@
+{
+ "rules_sha256_12": "049b5f201f4f",
+ "sets": {
+  "holdout": {
+   "detection": {
+    "flaky_labelled": 44,
+    "flaky_observable": 44,
+    "predicted_flaky": 44,
+    "true_positives": 44,
+    "false_positives": [],
+    "missed": [],
+    "precision": 1.0,
+    "recall_all": 1.0,
+    "recall_observable": 1.0
+   },
+   "gating": {
+    "red_runs_baseline": 273,
+    "flake_only_red_runs_baseline": 167,
+    "flake_only_red_runs_flakeguard": 16,
+    "flake_red_reduction": 0.904,
+    "runs_blocked_without_real_regression": 16,
+    "regressions": 23,
+    "regressions_blocked_on_breaking_commit": 20,
+    "regression_catch_rate": 0.87
+   },
+   "config": {
+    "seed": 2026,
+    "n_tests": 500,
+    "n_commits": 200,
+    "runs_per_commit": [
+     1,
+     2
+    ],
+    "retry_prob": 0.3,
+    "flaky_frac": 0.05,
+    "flaky_p": [
+     0.005,
+     0.15
+    ],
+    "env_flaky_frac": 0.01,
+    "env_p": 0.5,
+    "runner_b_share": 0.3,
+    "fixed_flaky_frac": 0.01,
+    "n_regressions": 20,
+    "regression_len": [
+     1,
+     6
+    ],
+    "still_broken": 3,
+    "name_prefix": "shop",
+    "burst_tests": 6,
+    "burst_prob": 0.03,
+    "burst_len": [
+     1,
+     3
+    ],
+    "flaky_regressions": 3
+   },
+   "runs": 311
+  }
+ }
+}
