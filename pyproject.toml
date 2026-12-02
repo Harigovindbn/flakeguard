@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "flakeguard"
+version = "0.1.0"
+description = "Find flaky tests in CI history and stop them from blocking merges"
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+authors = [{name = "Harigovind B Nair"}]
+dependencies = []
+
+[project.scripts]
+flakeguard = "flakeguard.cli:main"
+
+[tool.setuptools]
+packages = ["flakeguard"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,106 @@
+name: FlakeGuard
+description: Tell real test failures from flaky ones, and only block the build on real ones.
+author: Harigovindbn
+branding:
+  icon: shield
+  color: green
+
+inputs:
+  reports:
+    description: JUnit XML reports from this run (globs allowed, space separated). Several files = shards or retries.
+    required: true
+  history-path:
+    description: Where the run history is kept between runs (restored from and saved to the Actions cache).
+    default: .flakeguard/history.json
+  use-cache:
+    description: Restore and save the history with the Actions cache.
+    default: "true"
+  record:
+    description: "Add this run to the history: auto (only on the default branch), true or false."
+    default: auto
+  block-known-flaky:
+    description: Also fail the job when a known flaky test fails.
+    default: "false"
+  fail-on-new-failures:
+    description: Fail this step when there are real new failures (set false to only report).
+    default: "true"
+  dashboard:
+    description: Optional path for an HTML dashboard of the whole history (upload it as an artifact or to Pages).
+    default: ""
+
+outputs:
+  blocked:
+    description: "true if there were real new failures"
+    value: ${{ steps.check.outputs.blocked }}
+  new_failures:
+    description: Number of real new failures
+    value: ${{ steps.check.outputs.new_failures }}
+  flaky_failures:
+    description: Number of failures explained as flaky, retried or already broken
+    value: ${{ steps.check.outputs.flaky_failures }}
+
+runs:
+  using: composite
+  steps:
+    - name: Restore FlakeGuard history
+      if: inputs.use-cache == 'true'
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ inputs.history-path }}
+        key: flakeguard-${{ github.workflow }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: flakeguard-${{ github.workflow }}-
+
+    - name: Check this run's failures
+      id: check
+      shell: bash
+      env:
+        PYTHONPATH: ${{ github.action_path }}
+        FG_REPORTS: ${{ inputs.reports }}
+        FG_HISTORY: ${{ inputs.history-path }}
+        FG_RECORD: ${{ inputs.record }}
+        FG_STRICT: ${{ inputs.block-known-flaky }}
+        FG_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        FG_RUNNER: ${{ runner.os }}
+      run: |
+        set +e
+        mkdir -p "$(dirname "$FG_HISTORY")"
+        args=(check --history "$FG_HISTORY")
+        [ "$FG_STRICT" = "true" ] && args+=(--block-known-flaky)
+        rec="$FG_RECORD"
+        if [ "$rec" = "auto" ]; then
+          [ "$GITHUB_REF_NAME" = "$FG_DEFAULT_BRANCH" ] && rec=true || rec=false
+        fi
+        echo "recorded=$rec" >> "$GITHUB_OUTPUT"
+        if [ "$rec" = "true" ]; then
+          args+=(--record --run-id "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --commit "$GITHUB_SHA" --branch "$GITHUB_REF_NAME" --runner "$FG_RUNNER")
+        fi
+        read -r -a patterns <<< "$FG_REPORTS"
+        python3 -m flakeguard "${args[@]}" "${patterns[@]}"
+        code=$?
+        echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+        exit 0
+
+    - name: Build dashboard
+      if: always() && inputs.dashboard != ''
+      shell: bash
+      env:
+        PYTHONPATH: ${{ github.action_path }}
+      run: python3 -m flakeguard report --history "${{ inputs.history-path }}" --html "${{ inputs.dashboard }}" --repo "${{ github.repository }}"
+
+    - name: Save FlakeGuard history
+      if: always() && inputs.use-cache == 'true' && steps.check.outputs.recorded == 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ inputs.history-path }}
+        key: flakeguard-${{ github.workflow }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+    - name: Fail on real new failures
+      if: inputs.fail-on-new-failures == 'true' && steps.check.outputs.exit_code != '0'
+      shell: bash
+      run: |
+        if [ "${{ steps.check.outputs.exit_code }}" = "1" ]; then
+          echo "::error::FlakeGuard found real new test failures (see the job summary)."
+        else
+          echo "::error::FlakeGuard could not read the test reports (exit code ${{ steps.check.outputs.exit_code }})."
+        fi
+        exit 1
