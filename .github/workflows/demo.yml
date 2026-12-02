@@ -1,0 +1,57 @@
+name: Demo
+
+# FlakeGuard checking its own demo suite, which has two deliberately flaky tests.
+# Run it from the Actions tab; tick "break the build" to see a real failure blocked.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      break_build:
+        description: Make a stable test really fail
+        type: boolean
+        default: false
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    env:
+      DEMO_BREAK: ${{ inputs.break_build && 'true' || 'false' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pytest
+
+      - name: Earlier history (15 runs of the suite on this commit)
+        env:
+          DEMO_BREAK: "false"
+        run: |
+          mkdir -p reports
+          for i in $(seq 1 15); do
+            (cd demo && python -m pytest -q -p no:cacheprovider --junitxml=../reports/history-$i.xml tests) || true
+            python -m flakeguard ingest --history .flakeguard/history.json --run-id "history-$i" --commit "$GITHUB_SHA" reports/history-$i.xml
+          done
+
+      - name: Run the tests, retrying failures up to twice
+        run: |
+          cd demo
+          python -m pytest -q --junitxml=../reports/current-1.xml tests \
+            || python -m pytest -q --lf --junitxml=../reports/current-2.xml tests \
+            || python -m pytest -q --lf --junitxml=../reports/current-3.xml tests \
+            || true
+
+      - name: FlakeGuard
+        uses: ./
+        with:
+          reports: reports/current-*.xml
+          use-cache: "false"
+          record: "false"
+          dashboard: demo-dashboard.html
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flakeguard-demo-dashboard
+          path: demo-dashboard.html
